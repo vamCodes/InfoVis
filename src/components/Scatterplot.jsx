@@ -15,11 +15,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { scaleLinear } from 'd3';                    // scaleLinear: maps a number range to a pixel range
 import { useSize } from '../hooks/useSize.js';
-import { colorOf, radius, MISSING_RADIUS, RANK_MIN, RANK_MAX, shapeOf, labelOf } from '../constants.js';
+import { colorOf, radius, MISSING_RADIUS, RANK_MIN, RANK_MAX, shapeOf, labelOf, RANK_PAD } from '../constants.js';
 import { markerPath } from './GenreMark.jsx';
 
 // Space (in pixels) reserved around the plot for axis numbers and labels.
-const MARGIN = { top: 18, right: 22, bottom: 50, left: 58 };
+const MARGIN = { top: 18, right: 22, bottom: 64, left: 58 };   // bottom grew: larger x labels (peer feedback)
 
 // Axis tick values. Fixed so the axes read the same at every window size.
 const TICKS = [1, 100, 200, 300, 400, 500];
@@ -27,7 +27,9 @@ const TICKS = [1, 100, 200, 300, 400, 500];
 // Props:
 //   albums    = ALL 326 albums (so dots keep their position when a filter is applied)
 //   activeIds = Set of album ids that pass the current filters; the others are dimmed
-export default function Scatterplot({ albums, activeIds }) {
+//   brush     = the selected rectangle in RANK units { x0, x1, y0, y1 } or null (stored in App)
+//   onBrush   = function that stores a new rectangle (or null) in App
+export default function Scatterplot({ albums, activeIds, brush, onBrush }) {
   // `wrapRef` points at the <div> that wraps the SVG; we measure it to size the chart.
   const wrapRef = useRef(null);
   const { width, height } = useSize(wrapRef);
@@ -49,11 +51,11 @@ export default function Scatterplot({ albums, activeIds }) {
   //               because SVG's y axis already grows downward, which is what we want for "1 = best").
   // useMemo = only rebuild the scale when its inputs change (cheaper than every render).
   const x = useMemo(
-    () => scaleLinear().domain([RANK_MIN, RANK_MAX]).range([left, left + side]),
+    () => scaleLinear().domain([RANK_MIN - RANK_PAD, RANK_MAX + RANK_PAD]).range([left, left + side]),
     [left, side]
   );
   const y = useMemo(
-    () => scaleLinear().domain([RANK_MIN, RANK_MAX]).range([top, top + side]),
+    () => scaleLinear().domain([RANK_MIN - RANK_PAD, RANK_MAX + RANK_PAD]).range([top, top + side]),
     [top, side]
   );
 
@@ -73,6 +75,40 @@ export default function Scatterplot({ albums, activeIds }) {
     },
     [albums]
   );
+  // ---- 4. Brushing: drag a rectangle on the plot square to select albums ----
+  // `dragStart` = pixel position where the mouse went down (null when not dragging).
+  const [dragStart, setDragStart] = useState(null);
+
+  // Mouse position in SVG pixels, clamped so the rectangle cannot leave the plot square.
+  const pointIn = (e) => {
+    const box = wrapRef.current.getBoundingClientRect();
+    return {
+      px: Math.min(left + side, Math.max(left, e.clientX - box.left)),
+      py: Math.min(top + side, Math.max(top, e.clientY - box.top)),
+    };
+  };
+  const onBrushDown = (e) => {
+    e.currentTarget.setPointerCapture(e.pointerId);   // keep getting move/up events outside the rect
+    setDragStart(pointIn(e));
+    onBrush(null);                                     // a new drag discards the old box
+  };
+  const onBrushMove = (e) => {
+    if (dragStart == null) return;
+    const p = pointIn(e);
+    // x.invert / y.invert turn pixels back into ranks, so the box is stored in DATA units.
+    // min/max so dragging in any direction works.
+    onBrush({
+      x0: x.invert(Math.min(dragStart.px, p.px)), x1: x.invert(Math.max(dragStart.px, p.px)),
+      y0: y.invert(Math.min(dragStart.py, p.py)), y1: y.invert(Math.max(dragStart.py, p.py)),
+    });
+  };
+  const onBrushUp = (e) => {
+    const p = pointIn(e);
+    // Moved fewer than 4 pixels = it was a click, not a drag, so clear the selection.
+    if (dragStart && Math.hypot(p.px - dragStart.px, p.py - dragStart.py) < 4) onBrush(null);
+    setDragStart(null);
+  };
+
   // Keep one keyboard stop in the 326-mark chart. Arrow keys move between active albums.
   const keyboardId = activeIds.has(focusedId) ? focusedId : ordered.find((d) => activeIds.has(d.id))?.id;
 
@@ -94,21 +130,21 @@ export default function Scatterplot({ albums, activeIds }) {
               {/* horizontal gridline at y = t */}
               <line x1={left} x2={left + side} y1={y(t)} y2={y(t)} className="plot__grid" />
               {/* x-axis number under the plot */}
-              <text x={x(t)} y={top + side + 18} textAnchor="middle" className="plot__tick">{t}</text>
+              <text x={x(t)} y={top + side + 22} textAnchor="middle" className="plot__tick plot__tick--lg">{t}</text>
               {/* y-axis number left of the plot */}
-              <text x={left - 10} y={y(t) + 4} textAnchor="end" className="plot__tick">{t}</text>
+              <text x={left - 10} y={y(t) + 5} textAnchor="end" className="plot__tick plot__tick--lg">{t}</text>
             </g>
           ))}
 
           {/* ---------- Axis titles ---------- */}
-          <text x={left + side / 2} y={top + side + 40} textAnchor="middle" className="plot__axis">
+          <text x={left + side / 2} y={top + side + 52} textAnchor="middle" className="plot__axis plot__axis--lg">
             2003 rank (1 = best) →
           </text>
           {/* rotate(-90) turns the y title sideways; its centre is placed at (16, middle of the plot) */}
           <text
             transform={`translate(16 ${top + side / 2}) rotate(-90)`}
             textAnchor="middle"
-            className="plot__axis"
+            className="plot__axis plot__axis--lg"
           >
             2020 rank (1 = best) →
           </text>
@@ -122,7 +158,24 @@ export default function Scatterplot({ albums, activeIds }) {
             FELL IN 2020 ↓
           </text>
 
-          {/* ---------- The dots: one <circle> per album ---------- */}
+          {/* Transparent rectangle over the plot that catches the drag. It sits BELOW the dots, so a drag that
+              starts on empty space brushes, while hovering or focusing a dot still shows its tooltip. */}
+          <rect
+            x={left} y={top} width={side} height={side} fill="transparent"
+            onPointerDown={onBrushDown} onPointerMove={onBrushMove} onPointerUp={onBrushUp}
+            style={{ cursor: 'crosshair', touchAction: 'none' }}
+          />
+
+          {/* The selected box (converted from rank units back to pixels with the same scales) */}
+          {brush && (
+            <rect
+              x={x(brush.x0)} y={y(brush.y0)}
+              width={x(brush.x1) - x(brush.x0)} height={y(brush.y1) - y(brush.y0)}
+              className="brush__rect" pointerEvents="none"
+            />
+          )}
+
+          {/* ---------- The dots: one mark per album ---------- */}
           {ordered.map((d) => {
             const missing = d.spotify_popularity == null;     // null or undefined -> no Spotify data
             const active = activeIds.has(d.id);                // does it pass the current filters?

@@ -177,6 +177,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .plot__diagonal { stroke: var(--ink); stroke-width: 1.6; stroke-dasharray: 6 5; }
 .plot__zone { font-size: 10px; letter-spacing: 0.16em; fill: var(--ink-soft); }
 
+/* Larger axis text on the scatterplot (peer feedback: "increase the x-axis labels") */
+.plot__tick--lg { font-size: 14px; fill: var(--ink); }
+.plot__axis--lg { font-size: 15px; font-weight: 500; }
+
+/* Brush selection box (scatterplot) and year band (line chart) */
+.brush__rect { fill: rgba(20, 19, 15, 0.08); stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 3; }
+
+/* Context strip under the title: why the dashboard exists and where the data comes from */
+.context { margin: 0; padding: 7px 20px; font-size: 12px; line-height: 1.45; color: var(--ink); border-bottom: 2.5px solid var(--ink); }
+
 .dot { transition: opacity 0.25s; }
 .dot--dim { opacity: 0.07; }                 /* albums removed by a filter fade out but keep their place */
 .dot:hover { stroke: var(--ink); stroke-width: 2; }

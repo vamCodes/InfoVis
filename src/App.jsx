@@ -9,7 +9,7 @@
 
 import { useMemo, useState } from 'react';
 import { useAlbums } from './hooks/useAlbums.js';
-import { GENDERS } from './constants.js';
+import { GENDERS, inBrush, inYears } from './constants.js';
 import Panel from './components/Panel.jsx';
 import FilterBar from './components/FilterBar.jsx';
 import Legend from './components/Legend.jsx';
@@ -26,18 +26,33 @@ export default function App() {
   const [genre, setGenre] = useState('All');        // 'All' or a genre_group key
   const [gender, setGender] = useState('All');      // 'All' | 'Female' | 'Male' | 'Mixed'
 
-  // ---- Derived data: which albums pass BOTH filters? ----
+  // ---- Linked selections (brushing): drag on the scatterplot or on the line chart ----
+  // brush     = rectangle drawn on the scatterplot, in rank units: { x0, x1, y0, y1 } or null
+  // yearRange = span dragged on the line chart: [firstYear, lastYear] or null
+  // They live HERE (not inside the charts) so every chart can read them: that is the cross-view link.
+  const [brush, setBrush] = useState(null);
+  const [yearRange, setYearRange] = useState(null);
+
+  // ---- Derived data: which albums pass ALL the filters and selections? ----
   // We store only their ids in a Set (fast "is this id in here?" checks).
-  // useMemo recomputes this only when albums, genre or gender change.
-  const activeIds = useMemo(() => {
+  // useMemo recomputes this only when its inputs change. Two sets come out of one pass:
+  //   activeIds = passes genre + gender + scatterplot brush + year range  (scatterplot, bar chart, readout)
+  //   lineIds   = passes everything EXCEPT the year range                 (the line chart itself, so the
+  //               curves keep their full shape while you drag a year range on them)
+  const { activeIds, lineIds } = useMemo(() => {
     const genderRule = GENDERS.find((o) => o.key === gender);          // e.g. { key:'Female', match:['Female'] }
-    const passing = albums.filter((a) => {
+    const active = new Set();
+    const line = new Set();
+    for (const a of albums) {
       const genreOk = genre === 'All' || a.genre_group === genre;       // genre filter
       const genderOk = genderRule.match === null || genderRule.match.includes(a.artist_gender);  // gender filter
-      return genreOk && genderOk;                                       // must satisfy both
-    });
-    return new Set(passing.map((a) => a.id));
-  }, [albums, genre, gender]);
+      if (genreOk && genderOk && inBrush(a, brush)) {                   // everything except the year range
+        line.add(a.id);
+        if (inYears(a, yearRange)) active.add(a.id);                    // ...and now also the year range
+      }
+    }
+    return { activeIds: active, lineIds: line };
+  }, [albums, genre, gender, brush, yearRange]);
 
   // ---- Summary numbers for the header readout (also computed from the filtered albums) ----
   const stats = useMemo(() => {
@@ -53,6 +68,8 @@ export default function App() {
   const resetAll = () => {
     setGenre('All');
     setGender('All');
+    setBrush(null);        // also clear the two drag selections
+    setYearRange(null);
   };
 
   // ---- Early returns while data is loading or failed ----
@@ -71,7 +88,7 @@ export default function App() {
       {/* ===== Title band ===== */}
       <header className="masthead">
         <div>
-          <p className="masthead__kicker"></p>
+          <p className="masthead__kicker"> Compare two lists, see what moved!</p>
           <h1 className="masthead__title">
             Rolling Stone’s 500 Greatest Albums
             <span className="masthead__vs">2003 <i>vs</i> 2020</span>
@@ -85,6 +102,9 @@ export default function App() {
           <div><dt>fell ▼</dt><dd>{stats.fell}</dd></div>
         </dl>
       </header>
+
+      {/* ===== Context strip: why this exists and where the data comes from ===== */}
+     
 
       {/* ===== Filter band ===== */}
       <FilterBar
@@ -101,9 +121,10 @@ export default function App() {
           className="dash__scatter"
           tag="Q1"
           title="Which albums moved most, and which genres were they?"
-          subtitle="↖ best = top-left · x→ 2003 rank · y↓ 2020 rank · color + shape = genre · area = popularity"
+          subtitle="↖ best = top-left · x→ 2003 rank · y↓ 2020 rank · color + shape = genre · area = popularity · ▭ drag to select"
         >
-          <Scatterplot albums={albums} activeIds={activeIds} />
+          {/* brush + onBrush: the scatterplot reports the rectangle the user drags; App stores it */}
+          <Scatterplot albums={albums} activeIds={activeIds} brush={brush} onBrush={setBrush} />
         </Panel>
 
         <Panel
@@ -125,9 +146,10 @@ export default function App() {
           className="dash__line"
           tag="Q3"
           title="Were the albums that rose released more recently than those that fell?"
-          subtitle="x = release year · │ = median release year · hover for counts"
+          subtitle="x = release year · │ = median release year · ↔ drag to select years"
         >
-          <LineChart albums={albums} activeIds={activeIds} />
+          {/* lineIds (not activeIds): the curves ignore the year selection so the whole shape stays visible */}
+          <LineChart albums={albums} activeIds={lineIds} yearRange={yearRange} onYearRange={setYearRange} />
         </Panel>
       </div>
 

@@ -4,8 +4,8 @@
 // Encodings:
 //   x position = release year   (ordinal/time; position along a common scale is the convention)
 //   y position = number of albums released that year (position on a common scale)
-//   line COLOR + STYLE = blue solid = rose, vermilion dashed = fell. Redundant cues make direction
-//                        easier to compare while keeping the genre palette separate.
+//   line STYLE + SYMBOL = solid + up triangle = rose, dashed + down triangle = fell. Both lines are ink
+//                        (black), so hue keeps ONE meaning (genre) across the whole dashboard.
 //   vertical markers = the MEDIAN release year of each group. This is the direct answer to Q3:
 //                if the solid marker sits to the right of the dashed one, risers are more recent.
 //
@@ -32,10 +32,14 @@ function countByYear(albums, direction) {
   return YEARS.map((yr) => ({ year: yr, n: counts.get(yr) }));  // [{year, n}, ...]
 }
 
-export default function LineChart({ albums, activeIds }) {
+// Props: albums, activeIds (passes every filter EXCEPT the year range), plus the linked year selection:
+//   yearRange   = [firstYear, lastYear] chosen by dragging, or null
+//   onYearRange = function that stores a new selection in App (the shared state)
+export default function LineChart({ albums, activeIds, yearRange, onYearRange }) {
   const wrapRef = useRef(null);
   const { width, height } = useSize(wrapRef);
   const [hoverYear, setHoverYear] = useState(null);   // year under the mouse, or null
+  const [dragStart, setDragStart] = useState(null);   // year where a drag began (null = not dragging)
 
   // ---- 1. Data ----
   // `shown` = albums that pass the filters. `series` = the two lines. `medians` = the two markers.
@@ -79,6 +83,29 @@ export default function LineChart({ albums, activeIds }) {
     setHoverYear(Math.min(YEAR_MAX, Math.max(YEAR_MIN, yr)));  // clamp to the valid range
   };
 
+  // ---- Drag-to-select a span of years (brushing) ----
+  // pixel -> year, clamped to the valid range (same conversion as hover).
+  const yearAt = (e) => {
+    const box = wrapRef.current.getBoundingClientRect();
+    return Math.min(YEAR_MAX, Math.max(YEAR_MIN, Math.round(x.invert(e.clientX - box.left))));
+  };
+  const onDown = (e) => {
+    e.currentTarget.setPointerCapture(e.pointerId);   // keep receiving events even if the mouse leaves the rect
+    setDragStart(yearAt(e));
+    onYearRange(null);                                 // starting a new drag discards the old selection
+  };
+  const onDrag = (e) => {
+    onMove(e);                                         // keep the hover guide working
+    if (dragStart == null) return;
+    const yr = yearAt(e);
+    onYearRange([Math.min(dragStart, yr), Math.max(dragStart, yr)]);   // sorted, so right-to-left works too
+  };
+  const onUp = () => {
+    // A plain click (a 1-year span) clears the selection.
+    if (yearRange && yearRange[0] === yearRange[1]) onYearRange(null);
+    setDragStart(null);
+  };
+
   // Numbers for the tooltip at the hovered year.
   const hoverData =
     hoverYear == null
@@ -93,7 +120,7 @@ export default function LineChart({ albums, activeIds }) {
     <div className="chart" ref={wrapRef}>
       {ready && (
         <svg width={width} height={height} role="img" aria-label="Line chart: albums per release year, risers versus fallers">
-          {/* Larger, in-chart key: color and line pattern both distinguish direction. */}
+          {/* Larger, in-chart key: line pattern and direction symbol both distinguish rose from fell. */}
           <g className="line__legend" aria-label="Series legend">
             <line x1={MARGIN.left} x2={MARGIN.left + 28} y1="17" y2="17" className="line__path line__path--rose" />
             <path d={`M${MARGIN.left + 14},12 L${MARGIN.left + 19},21 L${MARGIN.left + 9},21 Z`} className="line__legend-mark line__legend-mark--rose" />
@@ -119,6 +146,15 @@ export default function LineChart({ albums, activeIds }) {
             albums
           </text>
           <line x1={MARGIN.left} x2={MARGIN.left + innerW} y1={y(0)} y2={y(0)} className="bar__axis" />
+
+          {/* ---------- Selected year span: a shaded band behind the lines ---------- */}
+          {yearRange && (
+            <rect
+              x={x(yearRange[0] - 0.5)} width={Math.max(2, x(yearRange[1] + 0.5) - x(yearRange[0] - 0.5))}
+              y={MARGIN.top} height={innerH}
+              className="brush__rect" pointerEvents="none"
+            />
+          )}
 
           {/* ---------- Median markers (the answer to Q3) ---------- */}
           {['rose', 'fell'].map((k, i) =>
@@ -162,8 +198,11 @@ export default function LineChart({ albums, activeIds }) {
           <rect
             x={MARGIN.left} y={MARGIN.top} width={innerW} height={innerH}
             fill="transparent"
-            onMouseMove={onMove}
-            onMouseLeave={() => setHoverYear(null)}
+            onPointerDown={onDown}
+            onPointerMove={onDrag}
+            onPointerUp={onUp}
+            onPointerLeave={() => setHoverYear(null)}
+            style={{ cursor: 'ew-resize', touchAction: 'none' }}
           />
         </svg>
       )}

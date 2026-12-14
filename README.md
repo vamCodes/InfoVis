@@ -20,13 +20,14 @@ This project compares Rolling Stone's 2003 and 2020 album rankings through three
 - **Scatterplot:** 2003 rank on the x-axis, 2020 rank on the y-axis, a diagonal for no rank change, genre shown by both color and shape, and Spotify popularity shown by mark size. Rank 1 is best on both axes, so the top-left is the best-ranked region. Focus a point with the keyboard to view its album details; arrow keys move between points.
 - **Genre bar chart:** number of albums in each grouped genre. Select a bar to filter the other views.
 - **Release-year line chart:** yearly counts for albums that rose and fell. Both series use ink-colored marks: a solid line with an up triangle marks albums that rose, and a dashed line with a down triangle marks albums that fell. Median-year markers support comparison.
+- **Linked brushing:** drag a box on empty space in the scatterplot to select albums; the bar chart, line chart and counters update. Drag across the line chart to select a span of release years; the scatterplot and bar chart update. Click once (or Reset) to clear a selection.
 - **Shared filters:** genre and artist-gender controls update all three views. Reset returns to the full dataset.
 
 ## Peer feedback and changes
 
 Peer feedback led to clearer rank-direction labels, genre shapes alongside color, keyboard access to album details, shorter question subtitles, and a more visible key on the release-year chart. The rise/fall series are distinguished by line pattern and direction symbols, with both shown in ink. The genre shape mapping is repeated in the scatterplot, legend, and genre filter chips.
 
-The review also identified interpretation issues: one response said more 1960s albums rose, although 12 rose and 52 fell; another selected Punk / New Wave as the most common genre in the top-100-in-both-years region, where the counts are Other 18, Unknown 15, and Punk / New Wave 5. Brushing on the line chart and scatterplot is not implemented yet, so those selection tasks still need to be retested after brushing is added.
+The review also identified interpretation issues: one response said more 1960s albums rose, although 12 rose and 52 fell; another selected Punk / New Wave as the most common genre in the top-100-in-both-years region, where the counts are Other 18, Unknown 15, and Punk / New Wave 5. Brushing has now been added to both charts (see below), so those two selection tasks should be retested with peers and the results added to the final report.
 
 ## Reports
 
